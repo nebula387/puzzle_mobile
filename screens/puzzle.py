@@ -17,9 +17,12 @@ from utils.touch import parse_touches
 
 logger = logging.getLogger('puzzle')
 
-_LEVEL_COLS = {1: 3, 2: 4, 3: 5}
-MIN_TILES   = 4      # fallback when level is not recognised
-TAP_MAX   = 18     # px — pointer travel ≤ this → treat as tap (rotate)
+# Level → column count.  Levels 1 and 2 keep tiles in order (rotation-only puzzle).
+# Level 3 gets a full position + rotation shuffle.
+_LEVEL_COLS    = {1: 3, 2: 4, 3: 4}
+_SHUFFLE_LEVEL = 3       # first level that shuffles tile positions
+MIN_TILES      = 4       # fallback
+TAP_MAX        = 18      # px — pointer travel <= this → tap (rotate)
 
 
 
@@ -258,26 +261,27 @@ class PuzzleScreen:
 
     def _shuffle(self, n_moves: int = 400):
         rows, cols = self._rows, self._cols
-        er, ec   = self._empty_r, self._empty_c
-        dirs     = [(-1, 0), (1, 0), (0, -1), (0, 1)]
-        last_rev = None
 
-        for _ in range(n_moves):
-            random.shuffle(dirs)
-            for dr, dc in dirs:
-                nr, nc = er + dr, ec + dc
-                if 0 <= nr < rows and 0 <= nc < cols and (dr, dc) != last_rev:
-                    self._state[er][ec] = self._state[nr][nc]
-                    self._state[nr][nc] = 0
-                    last_rev = (-dr, -dc)
-                    er, ec = nr, nc
-                    break
-
-        self._empty_r, self._empty_c = er, ec
-
-        # Random rotation for every tile (0 = correct, 1-3 = rotated)
+        # Random rotation for every tile — always applied
         for pid in range(1, rows * cols):
             self._tile_rot[pid] = random.randint(0, 3)
+
+        # Position shuffle only for level >= _SHUFFLE_LEVEL
+        if self._level >= _SHUFFLE_LEVEL:
+            er, ec   = self._empty_r, self._empty_c
+            dirs     = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+            last_rev = None
+            for _ in range(n_moves):
+                random.shuffle(dirs)
+                for dr, dc in dirs:
+                    nr, nc = er + dr, ec + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and (dr, dc) != last_rev:
+                        self._state[er][ec] = self._state[nr][nc]
+                        self._state[nr][nc] = 0
+                        last_rev = (-dr, -dc)
+                        er, ec = nr, nc
+                        break
+            self._empty_r, self._empty_c = er, ec
 
         # Sync screen positions
         for r in range(rows):
@@ -286,7 +290,8 @@ class PuzzleScreen:
                 if p > 0:
                     self._pos[p] = self._tile_xy(r, c)
 
-        logger.info(f'Shuffled {rows}x{cols} grid, {n_moves} moves + random rotations')
+        mode = 'full shuffle' if self._level >= _SHUFFLE_LEVEL else 'rotation-only'
+        logger.info(f'Shuffled {rows}x{cols}  level={self._level}  mode={mode}')
 
     # ------------------------------------------------------------------
     # Input
@@ -419,7 +424,7 @@ class PuzzleScreen:
 
     def _load_hidden(self):
         fname      = os.path.basename(self._image_path)
-        pack_dir   = os.path.dirname(os.path.dirname(self._image_path))
+        pack_dir   = os.path.dirname(self._image_path)   # images sit in pack root
         hidden_dir = os.path.join(pack_dir, 'hidden')
         hidden     = os.path.join(hidden_dir, fname)
         if not os.path.exists(hidden):

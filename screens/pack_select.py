@@ -96,22 +96,19 @@ class PackSelectScreen:
 
         for idx, name in enumerate(names):
             pack_path = os.path.join(_PACKS_DIR, name)
-            main_dir  = os.path.join(pack_path, 'main')
 
-            files = []
+            files = sorted(
+                f for f in os.listdir(pack_path)
+                if os.path.splitext(f)[1].lower() in _IMG_EXTS
+            )
             thumb_surf = None
-            if os.path.exists(main_dir):
-                files = sorted(
-                    f for f in os.listdir(main_dir)
-                    if os.path.splitext(f)[1].lower() in _IMG_EXTS
-                )
-                if files:
-                    try:
-                        th = make_thumbnail(os.path.join(main_dir, files[0]),
-                                            card_w - 12)
-                        thumb_surf = pygame.image.load(th).convert()
-                    except Exception as exc:
-                        logger.error(f'Thumb {name}: {exc}')
+            if files:
+                try:
+                    th = make_thumbnail(os.path.join(pack_path, files[0]),
+                                        card_w - 12)
+                    thumb_surf = pygame.image.load(th).convert()
+                except Exception as exc:
+                    logger.error(f'Thumb {name}: {exc}')
 
             col = idx % cols
             row = idx // cols
