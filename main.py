@@ -4,7 +4,7 @@ Puzzle Game — entry point.
 State machine:
   PACK_SELECT → user chooses a pack
   GALLERY     → user picks a picture within the pack
-  PUZZLE      → sliding-tile puzzle; win reveals hidden picture
+  PUZZLE      → tile puzzle; win reveals the original or selected reward photo
 """
 import os
 import sys
@@ -80,9 +80,12 @@ def main():
                 logger.info('Gallery -> Pack select')
                 state = _ST_PACK
             elif isinstance(result, tuple):
-                img_path, level = result
-                logger.info(f'Gallery -> Puzzle: {img_path}  level={level}')
-                puzzle.load(img_path, size, level)
+                img_path, level, reward_branch = result
+                logger.info(
+                    f'Gallery -> Puzzle: {img_path}  level={level} '
+                    f'reward_branch={reward_branch}'
+                )
+                puzzle.load(img_path, size, level, reward_branch)
                 state = _ST_PUZZLE
             gallery.draw(screen)
 

@@ -10,7 +10,6 @@ set -e
 
 PACKS_DIR="assets/packs"
 MAIN_DIR="assets/main"
-HIDDEN_DIR="assets/hidden"
 OUT_DIR="bin"
 BASE_VERSION="1.0"
 
@@ -31,7 +30,6 @@ mkdir -p "$OUT_DIR"
 
 for PACK in "${PACKS[@]}"; do
     PACK_MAIN="$PACKS_DIR/$PACK/main"
-    PACK_HIDDEN="$PACKS_DIR/$PACK/hidden"
 
     if [ ! -d "$PACK_MAIN" ]; then
         echo "SKIP $PACK — $PACK_MAIN not found"
@@ -44,9 +42,7 @@ for PACK in "${PACKS[@]}"; do
 
     # 1. Swap in this pack's images
     rm -f "$MAIN_DIR"/*.png "$MAIN_DIR"/*.jpg
-    rm -f "$HIDDEN_DIR"/*.png "$HIDDEN_DIR"/*.jpg
     cp "$PACK_MAIN"/* "$MAIN_DIR"/
-    [ -d "$PACK_HIDDEN" ] && cp "$PACK_HIDDEN"/* "$HIDDEN_DIR"/
 
     # 2. Patch buildozer.spec — version and package name
     sed -i "s/^version\s*=.*/version = $BASE_VERSION-$PACK/"         buildozer.spec
@@ -73,7 +69,6 @@ done
 DEFAULT="abstract"
 [ -d "$PACKS_DIR/$DEFAULT/main" ] && {
     cp "$PACKS_DIR/$DEFAULT/main"/*   "$MAIN_DIR"/
-    cp "$PACKS_DIR/$DEFAULT/hidden"/* "$HIDDEN_DIR"/
     git checkout -- buildozer.spec 2>/dev/null || true
     echo "Restored default pack: $DEFAULT"
 }

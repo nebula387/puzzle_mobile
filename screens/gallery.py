@@ -3,15 +3,15 @@ Gallery — images within one pack, with lock/unlock progression.
 
 Pack structure:
     assets/packs/<name>/
-        1.png   ← level 1  (3×5, rotation-only)
-        2.png   ← level 2  (4×7, rotation-only)
-        3.png   ← level 3  (4×7, full shuffle)
-        4.png   ← level 3  (4×7, full shuffle, LAST → confirmation dialog)
-        hidden/
-            1.png … 4.png   (optional; shown after solving)
+        1.png   ← level 1  (3×5, shuffled positions)
+        2.png   ← level 2  (4×7, shuffled positions)
+        3.png   ← level 3  (4×7, shuffled and rotated)
+        4.png   ← level 4  (4×7, shuffled and rotated, LAST)
+        rewards/
+            below.png, above.png  (optional number-based final rewards)
         config.json
             {
-              "confirm_last":    "warning" | "number_sum",
+              "confirm_last":    "warning" | integer threshold,
               "confirm_message": "текст сообщения"
             }
 """
@@ -28,7 +28,7 @@ logger = logging.getLogger('gallery')
 _IMG_EXTS = {'.png', '.jpg', '.jpeg'}
 
 # Image number (stem) → level
-_NUM_TO_LEVEL = {1: 1, 2: 2, 3: 3, 4: 3}
+_NUM_TO_LEVEL = {1: 1, 2: 2, 3: 3, 4: 4}
 
 _BG       = (16, 18, 28)
 _HDR      = (24, 26, 42)
@@ -99,7 +99,11 @@ class GalleryScreen:
             if r == 'proceed':
                 path, lv = self._pending_path, self._pending_level
                 self._dialog = self._pending_path = None
-                return (path, lv)
+                return (path, lv, None)
+            elif r in ('below', 'above'):
+                path, lv = self._pending_path, self._pending_level
+                self._dialog = self._pending_path = None
+                return (path, lv, r)
             elif r == 'cancel':
                 self._dialog = self._pending_path = None
             return None
@@ -226,7 +230,7 @@ class GalleryScreen:
 
     def _select(self, idx: int) -> tuple | None:
         card = self._cards[idx]
-        if not card['unlocked'] or card['is_solved']:
+        if not card['unlocked'] or (card['is_solved'] and not card['is_last']):
             return None
 
         if card['is_last']:
@@ -236,13 +240,26 @@ class GalleryScreen:
             self._pending_level = card['level']
             if cfg.get('confirm_last') == 'number_sum':
                 from screens.dialogs import NumberDialog
-                self._dialog = NumberDialog(message=msg)
+                try:
+                    threshold = int(cfg.get('number_threshold', 10))
+                except (TypeError, ValueError):
+                    logger.error('Invalid number_threshold; using 10')
+                    threshold = 10
+                self._dialog = NumberDialog(message=msg, threshold=threshold)
             else:
-                from screens.dialogs import WarningDialog
-                self._dialog = WarningDialog(message=msg)
+                try:
+                    threshold = int(cfg.get('confirm_last'))
+                except (TypeError, ValueError):
+                    threshold = None
+                if threshold is not None:
+                    from screens.dialogs import NumberDialog
+                    self._dialog = NumberDialog(message=msg, threshold=threshold)
+                else:
+                    from screens.dialogs import WarningDialog
+                    self._dialog = WarningDialog(message=msg)
             return None
         else:
-            return (card['path'], card['level'])
+            return (card['path'], card['level'], None)
 
     def _card_at(self, pos) -> int:
         mx, my = pos
@@ -259,7 +276,7 @@ class GalleryScreen:
         if ry + r.h < 54 or ry > surf.get_height():
             return
 
-        active = card['unlocked'] and not card['is_solved']
+        active = card['unlocked'] and (not card['is_solved'] or card['is_last'])
         bg = _CARD_HL if hovered and active else _CARD_BG
         pygame.draw.rect(surf, bg, (r.x, ry, r.w, r.h), border_radius=8)
 
@@ -279,13 +296,14 @@ class GalleryScreen:
             ov = pygame.Surface((r.w, r.h), pygame.SRCALPHA)
             ov.fill((0, 0, 0, 130))
             surf.blit(ov, (r.x, ry))
-            t = pygame.font.SysFont('arial', 28, bold=True).render('ПРОЙДЕНО', True, _GREEN)
+            label = 'ПОВТОРИТЬ' if card['is_last'] else 'ПРОЙДЕНО'
+            t = pygame.font.SysFont('arial', 28, bold=True).render(label, True, _GREEN)
             surf.blit(t, t.get_rect(center=(r.x + r.w // 2, ry + r.h // 2 - 14)))
 
         elif not card['unlocked']:
-            ov = pygame.Surface((r.w, r.h), pygame.SRCALPHA)
-            ov.fill((8, 8, 16, 175))
-            surf.blit(ov, (r.x, ry))
+            ov = pygame.Surface(card['surf'].get_size(), pygame.SRCALPHA)
+            ov.fill((8, 8, 16, 150))
+            surf.blit(ov, (r.x + 4, ry + 4))
             t = pygame.font.SysFont('arial', 18).render('[ЗАКРЫТО]', True, _GREY)
             surf.blit(t, t.get_rect(center=(r.x + r.w // 2, ry + r.h // 2 - 14)))
 

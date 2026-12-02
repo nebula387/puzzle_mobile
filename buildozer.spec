@@ -9,9 +9,7 @@ source.include_patterns = \
     screens/*.py, \
     utils/*.py, \
     assets/main/*.png, \
-    assets/main/*.jpg, \
-    assets/hidden/*.png, \
-    assets/hidden/*.jpg
+    assets/main/*.jpg
 
 version        = 1.0
 requirements   = python3,pygame,pillow

@@ -1,12 +1,4 @@
-"""
-Sliding-tile puzzle — full-screen, dynamic grid, tiles randomly rotated.
-
-Controls:
-  Tap  a tile  → rotate 90° clockwise
-  Swipe a tile  → slide it into the adjacent empty slot (swipe = direction of movement)
-
-Solved when every tile is in its correct position AND rotation = 0°.
-"""
+"""Full-screen puzzle with draggable tiles and optional rotations."""
 import os
 import math
 import random
@@ -17,12 +9,12 @@ from utils.touch import parse_touches
 
 logger = logging.getLogger('puzzle')
 
-# Level → column count.  Levels 1 and 2 keep tiles in order (rotation-only puzzle).
-# Level 3 gets a full position + rotation shuffle.
-_LEVEL_COLS    = {1: 3, 2: 4, 3: 4}
-_SHUFFLE_LEVEL = 3       # first level that shuffles tile positions
-MIN_TILES      = 4       # fallback
-TAP_MAX        = 18      # px — pointer travel <= this → tap (rotate)
+# Level → minimum column count.
+_LEVEL_COLS    = {1: 3, 2: 4, 3: 4, 4: 4}
+_ROTATE_LEVEL  = 3
+MIN_TILES      = 4
+TAP_MAX        = 18
+_PLACEMENT_FX_DURATION = 0.45
 
 
 
@@ -97,11 +89,18 @@ class PuzzleScreen:
     # Public
     # ------------------------------------------------------------------
 
-    def load(self, image_path: str, win_size: tuple[int, int], level: int = 1):
+    def load(
+        self,
+        image_path: str,
+        win_size: tuple[int, int],
+        level: int = 1,
+        reward_branch: str | None = None,
+    ):
         logger.info(f'Load: {image_path}  level={level}')
         self._reset()
         self._image_path = image_path
         self._level      = level
+        self._reward_branch = reward_branch
         self._ensure_fonts()
         self._prepare(win_size)
 
@@ -118,12 +117,18 @@ class PuzzleScreen:
         for pid in done:
             del self._anims[pid]
 
+        self._placement_fx = {
+            pid: remaining - dt
+            for pid, remaining in self._placement_fx.items()
+            if remaining > dt
+        }
+
         # Win delay
         if self._solved and not self._show_popup:
             self._win_timer -= dt
             if self._win_timer <= 0:
                 self._show_popup = True
-                self._load_hidden()
+                self._load_reward()
 
         ww, wh = win_size
         for ev in events:
@@ -163,17 +168,17 @@ class PuzzleScreen:
         self._board_x   = 0
         self._board_y   = 0
         self._state:    list[list[int]] = []
-        self._empty_r   = 0
-        self._empty_c   = 0
         self._tiles:    dict[int, pygame.Surface] = {}
         self._tile_rot: dict[int, int] = {}    # piece_id → 0/1/2/3
         self._pos:      dict[int, tuple[float, float]] = {}
         self._anims:    dict[int, _Anim] = {}
+        self._placement_fx: dict[int, float] = {}
         self._moves     = 0
         self._solved    = False
         self._win_timer = 0.0
         self._show_popup = False
-        self._hidden_surf: pygame.Surface | None = None
+        self._reward_surf: pygame.Surface | None = None
+        self._reward_branch: str | None = None
         self._drag_start = None
         self._drag_cell  = None
         self._btn_back:  _Btn | None = None
@@ -209,7 +214,7 @@ class PuzzleScreen:
         # Load tile surfaces
         total = cols * rows
         self._tiles = {}
-        for k in range(1, total):
+        for k in range(1, total + 1):
             rs, cs = (k - 1) // cols, (k - 1) % cols
             try:
                 self._tiles[k] = pygame.image.load(paths[rs * cols + cs]).convert()
@@ -219,24 +224,19 @@ class PuzzleScreen:
                 s.fill((60, 40, 40))
                 self._tiles[k] = s
 
-        # Solved state: tile k sits at row=(k-1)//cols, col=(k-1)%cols, rot=0
+        # Solved state: tile k sits at row=(k-1)//cols, col=(k-1)%cols, rot=0.
         self._state = [[0] * cols for _ in range(rows)]
         self._tile_rot = {}
         pid = 1
         for r in range(rows):
             for c in range(cols):
-                if r == rows - 1 and c == cols - 1:
-                    self._state[r][c] = 0
-                else:
-                    self._state[r][c] = pid
-                    self._tile_rot[pid] = 0
-                    pid += 1
-        self._empty_r, self._empty_c = rows - 1, cols - 1
+                self._state[r][c] = pid
+                self._tile_rot[pid] = 0
+                pid += 1
 
         self._pos = {
             self._state[r][c]: self._tile_xy(r, c)
             for r in range(rows) for c in range(cols)
-            if self._state[r][c] > 0
         }
         self._anims = {}
         self._btn_back = _Btn((8, 8, 78, 32), '< Back')
@@ -256,41 +256,32 @@ class PuzzleScreen:
         return (my - by) // ps, (mx - bx) // ps
 
     # ------------------------------------------------------------------
-    # Shuffle — valid sliding moves + random per-tile rotations
+    # Shuffle positions and, on later levels, rotations
     # ------------------------------------------------------------------
 
-    def _shuffle(self, n_moves: int = 400):
+    def _shuffle(self):
         rows, cols = self._rows, self._cols
+        pieces = list(range(1, rows * cols + 1))
+        random.shuffle(pieces)
+        if pieces == list(range(1, rows * cols + 1)):
+            pieces = pieces[1:] + pieces[:1]
 
-        # Random rotation for every tile — always applied
-        for pid in range(1, rows * cols):
-            self._tile_rot[pid] = random.randint(0, 3)
+        for r in range(rows):
+            for c in range(cols):
+                self._state[r][c] = pieces[r * cols + c]
 
-        # Position shuffle only for level >= _SHUFFLE_LEVEL
-        if self._level >= _SHUFFLE_LEVEL:
-            er, ec   = self._empty_r, self._empty_c
-            dirs     = [(-1, 0), (1, 0), (0, -1), (0, 1)]
-            last_rev = None
-            for _ in range(n_moves):
-                random.shuffle(dirs)
-                for dr, dc in dirs:
-                    nr, nc = er + dr, ec + dc
-                    if 0 <= nr < rows and 0 <= nc < cols and (dr, dc) != last_rev:
-                        self._state[er][ec] = self._state[nr][nc]
-                        self._state[nr][nc] = 0
-                        last_rev = (-dr, -dc)
-                        er, ec = nr, nc
-                        break
-            self._empty_r, self._empty_c = er, ec
+        for pid in self._tile_rot:
+            self._tile_rot[pid] = (
+                random.randint(0, 3) if self._level >= _ROTATE_LEVEL else 0
+            )
 
         # Sync screen positions
         for r in range(rows):
             for c in range(cols):
                 p = self._state[r][c]
-                if p > 0:
-                    self._pos[p] = self._tile_xy(r, c)
+                self._pos[p] = self._tile_xy(r, c)
 
-        mode = 'full shuffle' if self._level >= _SHUFFLE_LEVEL else 'rotation-only'
+        mode = 'position + rotation' if self._level >= _ROTATE_LEVEL else 'position'
         logger.info(f'Shuffled {rows}x{cols}  level={self._level}  mode={mode}')
 
     # ------------------------------------------------------------------
@@ -315,38 +306,47 @@ class PuzzleScreen:
         cr, cc = self._drag_cell
 
         if dist < TAP_MAX:
-            self._rotate(cr, cc)
+            if self._level >= _ROTATE_LEVEL:
+                self._rotate(cr, cc)
         else:
-            # Direction of swipe = intended direction of tile movement
-            if abs(dx) >= abs(dy):
-                dr, dc = 0, (1 if dx > 0 else -1)
-            else:
-                dr, dc = (1 if dy > 0 else -1), 0
-            er, ec = self._empty_r, self._empty_c
-            if cr + dr == er and cc + dc == ec:
-                self._slide(cr, cc)
+            target = self._cell_at(up_pos)
+            if target is not None:
+                self._swap(cr, cc, *target)
 
         return None
 
     def _rotate(self, r: int, c: int):
         pid = self._state[r][c]
-        if pid == 0:
-            return
         self._tile_rot[pid] = (self._tile_rot[pid] + 1) % 4
         self._moves += 1
+        self._start_placement_effect(pid)
         self._check_win_trigger()
 
-    def _slide(self, r: int, c: int):
-        if self._anims:          # wait for running slide to finish
+    def _swap(self, r1: int, c1: int, r2: int, c2: int):
+        if self._anims or (r1 == r2 and c1 == c2):
             return
-        pid = self._state[r][c]
-        er, ec = self._empty_r, self._empty_c
-        self._anims[pid] = _Anim(self._pos[pid], self._tile_xy(er, ec))
-        self._state[er][ec] = pid
-        self._state[r][c]   = 0
-        self._empty_r, self._empty_c = r, c
+        first = self._state[r1][c1]
+        second = self._state[r2][c2]
+        first_start = self._pos[first]
+        second_start = self._pos[second]
+        first_end = self._tile_xy(r2, c2)
+        second_end = self._tile_xy(r1, c1)
+
+        self._state[r1][c1], self._state[r2][c2] = second, first
+        self._anims[first] = _Anim(first_start, first_end)
+        self._anims[second] = _Anim(second_start, second_end)
+        self._pos[first] = first_end
+        self._pos[second] = second_end
         self._moves += 1
+        self._start_placement_effect(first, second)
         self._check_win_trigger()
+
+    def _start_placement_effect(self, *piece_ids: int):
+        for pid in piece_ids:
+            target_r, target_c = divmod(pid - 1, self._cols)
+            if (self._state[target_r][target_c] == pid and
+                    self._tile_rot[pid] == 0):
+                self._placement_fx[pid] = _PLACEMENT_FX_DURATION
 
     def _check_win_trigger(self):
         if self._is_solved():
@@ -356,16 +356,13 @@ class PuzzleScreen:
 
     def _is_solved(self) -> bool:
         rows, cols = self._rows, self._cols
-        pid = 1
         for r in range(rows):
             for c in range(cols):
-                if r == rows - 1 and c == cols - 1:
-                    return self._state[r][c] == 0
+                pid = r * cols + c + 1
                 if self._state[r][c] != pid:
                     return False
                 if self._tile_rot.get(pid, 0) != 0:
                     return False
-                pid += 1
         return True
 
     # ------------------------------------------------------------------
@@ -388,6 +385,24 @@ class PuzzleScreen:
                 x, y = self._pos.get(pid, (0.0, 0.0))
 
             surf.blit(img, (int(x), int(y)))
+            remaining = self._placement_fx.get(pid, 0.0)
+            if remaining > 0:
+                strength = remaining / _PLACEMENT_FX_DURATION
+                effect = pygame.Surface((ps, ps), pygame.SRCALPHA)
+                color = (255, 225, 105)
+                pygame.draw.rect(
+                    effect,
+                    (*color, int(35 * strength)),
+                    effect.get_rect(),
+                )
+                pygame.draw.rect(
+                    effect,
+                    (*color, int(220 * strength)),
+                    effect.get_rect().inflate(-4, -4),
+                    width=4,
+                    border_radius=8,
+                )
+                surf.blit(effect, (int(x), int(y)))
 
         # Grid lines
         bw, bh = cols * ps, rows * ps
@@ -417,31 +432,31 @@ class PuzzleScreen:
 
         if self._solved:
             hint, col = f'Solved! {self._moves} moves', _GREEN
+        elif self._level >= _ROTATE_LEVEL:
+            hint, col = 'Drag=swap  Tap=rotate', _GREY
         else:
-            hint, col = 'Tap=rotate  Swipe=slide', _GREY
+            hint, col = 'Перетащите клетки для обмена', _GREY
         ht = self._font_sm.render(hint, True, col)
         surf.blit(ht, (ww - ht.get_width() - 8, 16))
 
-    def _load_hidden(self):
-        fname      = os.path.basename(self._image_path)
-        pack_dir   = os.path.dirname(self._image_path)   # images sit in pack root
-        hidden_dir = os.path.join(pack_dir, 'hidden')
-        hidden     = os.path.join(hidden_dir, fname)
-        if not os.path.exists(hidden):
-            stem = os.path.splitext(fname)[0]
-            for ext in ('.png', '.jpg', '.jpeg'):
-                cand = os.path.join(hidden_dir, stem + ext)
-                if os.path.exists(cand):
-                    hidden = cand
-                    break
+    def _load_reward(self):
+        image_path = self._image_path
+        if self._reward_branch:
+            pack_dir = os.path.dirname(image_path)
+            if os.path.basename(pack_dir).lower() == 'main':
+                pack_dir = os.path.dirname(pack_dir)
+            reward = os.path.join(
+                pack_dir, 'rewards', f'{self._reward_branch}.png'
+            )
+            if os.path.exists(reward):
+                image_path = reward
             else:
-                hidden = self._image_path
-                logger.warning('No hidden image found, showing original')
+                logger.warning(f'Reward image not found: {reward}; showing puzzle image')
         try:
-            self._hidden_surf = pygame.image.load(hidden).convert()
-            logger.info(f'Hidden: {hidden}')
+            self._reward_surf = pygame.image.load(image_path).convert()
+            logger.info(f'Revealed image: {image_path}')
         except Exception as exc:
-            logger.error(f'Hidden load: {exc}')
+            logger.error(f'Reward image load: {exc}')
 
     def _draw_popup(self, surf: pygame.Surface):
         ww, wh = surf.get_size()
@@ -455,11 +470,11 @@ class PuzzleScreen:
         pygame.draw.rect(surf, _POPUP_BG, (px, py, pw, ph), border_radius=14)
         pygame.draw.rect(surf, (70, 80, 125), (px, py, pw, ph), 2, border_radius=14)
 
-        t = self._font_lg.render('Hidden picture revealed!', True, (255, 218, 70))
+        t = self._font_lg.render('Пазл решён!', True, (255, 218, 70))
         surf.blit(t, t.get_rect(centerx=ww // 2, top=py + 12))
 
-        if self._hidden_surf:
-            scaled = _fit(self._hidden_surf, pw - 20, ph - 95)
+        if self._reward_surf:
+            scaled = _fit(self._reward_surf, pw - 20, ph - 95)
             surf.blit(scaled, scaled.get_rect(centerx=ww // 2, top=py + 48))
 
         bw, bh = 200, 44

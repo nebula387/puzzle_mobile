@@ -3,7 +3,7 @@ Confirmation dialogs shown before the last puzzle in a pack.
 
 WarningDialog   — text message + "Отмена" / "Согласен"
 NumberDialog    — text message + number input + "Отмена" / "Согласен"
-                  Opens only when the entered integer >= 10.
+                  Returns the below/above reward branch for the entered integer.
 """
 import pygame
 
@@ -126,14 +126,15 @@ class WarningDialog(_Base):
 
 # ---------------------------------------------------------------------------
 # Number dialog — message + single integer input + Отмена / Согласен
-# Opens when entered number >= 10.
+# Selects a reward branch based on the configured threshold.
 # ---------------------------------------------------------------------------
 
 class NumberDialog(_Base):
     W, H = 360, 290
 
-    def __init__(self, message: str = ''):
+    def __init__(self, message: str = '', threshold: int = 10):
         super().__init__(message)
+        self._threshold = threshold
         self._text   = ''
         self._error  = ''
         self._r_cancel:  pygame.Rect | None = None
@@ -171,13 +172,11 @@ class NumberDialog(_Base):
                     return 'cancel'
                 if self._r_ok and self._r_ok.collidepoint(pos):
                     n = self._parse()
-                    if n is not None and n >= 10:
+                    if n is not None:
                         pygame.key.stop_text_input()
-                        return 'proceed'
-                    elif n is None:
-                        self._error = 'Введите целое число'
+                        return 'below' if n <= self._threshold else 'above'
                     else:
-                        self._error = f'Число {n} < 10 — доступ закрыт'
+                        self._error = 'Введите целое число'
         return None
 
     def draw(self, surf):
@@ -208,13 +207,11 @@ class NumberDialog(_Base):
         # Live status
         n = self._parse()
         if n is None and not self._text:
-            stxt, scol = 'Введите число >= 10', _GREY
+            stxt, scol = 'Введите число', _GREY
         elif n is None:
             stxt, scol = 'Не число', _RED_TXT
-        elif n >= 10:
-            stxt, scol = f'{n} — OK', _GREEN_TXT
         else:
-            stxt, scol = f'{n} < 10', _RED_TXT
+            stxt, scol = 'Число принято', _GREEN_TXT
         t = self._fs.render(stxt, True, scol)
         surf.blit(t, (ix, iy + ih + 6))
 
