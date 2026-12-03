@@ -5,6 +5,7 @@ import random
 import logging
 import pygame
 from utils.image_utils import prepare_puzzle_pieces
+from utils.navigation import is_back_event
 from utils.touch import parse_touches
 
 logger = logging.getLogger('puzzle')
@@ -132,6 +133,8 @@ class PuzzleScreen:
 
         ww, wh = win_size
         for ev in events:
+            if is_back_event(ev):
+                return 'solved' if self._solved else 'back'
             if ev.type == pygame.VIDEORESIZE and not self._show_popup:
                 self._prepare(ev.size)
             for touch in parse_touches(ev, ww, wh):
@@ -186,9 +189,9 @@ class PuzzleScreen:
 
     def _ensure_fonts(self):
         if self._font_md is None:
-            self._font_lg = pygame.font.SysFont('arial', 21, bold=True)
-            self._font_md = pygame.font.SysFont('arial', 16)
-            self._font_sm = pygame.font.SysFont('arial', 13)
+            self._font_lg = pygame.font.SysFont('arial', 34, bold=True)
+            self._font_md = pygame.font.SysFont('arial', 28)
+            self._font_sm = pygame.font.SysFont('arial', 22)
 
     def _prepare(self, win_size: tuple[int, int]):
         if not self._image_path:
@@ -418,7 +421,7 @@ class PuzzleScreen:
         ww = surf.get_width()
 
         # Translucent bar
-        bar = pygame.Surface((ww, 46), pygame.SRCALPHA)
+        bar = pygame.Surface((ww, 56), pygame.SRCALPHA)
         bar.fill(_HUD_BG)
         surf.blit(bar, (0, 0))
 
@@ -428,16 +431,17 @@ class PuzzleScreen:
                                 hovered=self._btn_back.hit((mx, my)))
 
         moves = self._font_md.render(f'Moves: {self._moves}', True, _WHITE)
-        surf.blit(moves, (96, 14))
+        surf.blit(moves, (96, (56 - moves.get_height()) // 2))
 
         if self._solved:
             hint, col = f'Solved! {self._moves} moves', _GREEN
         elif self._level >= _ROTATE_LEVEL:
-            hint, col = 'Drag=swap  Tap=rotate', _GREY
+            hint, col = 'Drag=swap  Tap=turn', _GREY
         else:
-            hint, col = 'Перетащите клетки для обмена', _GREY
+            hint, col = 'Тяните для обмена', _GREY
         ht = self._font_sm.render(hint, True, col)
-        surf.blit(ht, (ww - ht.get_width() - 8, 16))
+        surf.blit(ht, (ww - ht.get_width() - 8,
+                       (56 - ht.get_height()) // 2))
 
     def _load_reward(self):
         image_path = self._image_path

@@ -199,20 +199,32 @@ wsl --install -d Ubuntu
 ```bash
 sudo apt update
 sudo apt install -y git zip unzip openjdk-17-jdk python3 python3-venv \
-  build-essential autoconf libtool pkg-config zlib1g-dev libffi-dev libssl-dev
-cp -r /mnt/c/AI_projects/mobile_puzzle ~/mobile_puzzle
-cd ~/mobile_puzzle
-python3 -m venv venv311
-source venv311/bin/activate
-pip install --upgrade pip
-pip install buildozer cython==0.29.36
-buildozer android debug
+  build-essential autoconf libtool cmake pkg-config rsync zlib1g-dev libffi-dev libssl-dev
 ```
 
-APK появится в `bin/`. При первом запуске Buildozer скачает Android SDK/NDK.
+Для каждой сборки из PowerShell запустите в корне проекта:
+
+```powershell
+.\build_android.ps1
+```
+
+Скрипт синхронизирует Windows-версию исходников и `assets/packs/` с
+`~/mobile_puzzle` в WSL, запускает Buildozer и кладёт APK в
+`bin/puzzlegame-1.0.apk`. Windows-репозиторий считается источником истины:
+изменения конфигов и паков в WSL будут заменены. Кэш Buildozer, виртуальное
+окружение, локальные P4A-рецепты, `progress.json` и `bin/` в WSL при
+синхронизации сохраняются.
+При первом запуске скрипт создаёт виртуальное окружение Buildozer и ставит
+необходимые Python-пакеты; Buildozer скачивает Android SDK/NDK при первой
+сборке.
+
 Перед запуском убедитесь, что локальная папка `assets/packs/` содержит нужные
 изображения и JSON: сами медиафайлы не хранятся в Git, но включаются в APK
-правилами `source.include_patterns` из `buildozer.spec`.
+правилами `source.include_patterns` из `buildozer.spec`. Локальные `venv` и
+`venv311` исключены из APK: их упаковка резко увеличивает распаковку и расход
+памяти при первом запуске на Android. Для APK отдельно закреплены Python
+3.10.20, нативный P4A-рецепт Pygame, Android API 36 и NDK 28c; NDK 28c нужен
+для выравнивания нативных библиотек под Android с 16-КБ страницами.
 
 ### Зависимости (requirements.txt)
 
@@ -223,7 +235,10 @@ Pillow>=9.0.0
 
 > **Важно:** `pygame-ce` (community edition) — единственный вариант с wheels
 > для Python 3.14 на Windows. Для сборки APK в Ubuntu достаточно
-> обычного `pygame` или `pygame-ce`.
+> Python 3.10.20 и нативного Android-рецепта `pygame`. Не указывайте
+> `pygame-ce` в Android requirements: Buildozer установит desktop wheel, который
+> не подходит процессору устройства. `pygame-ce` из `requirements.txt`
+> используется только для запуска на компьютере.
 
 ---
 

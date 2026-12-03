@@ -4,6 +4,7 @@ import logging
 import pygame
 from utils.image_utils import make_thumbnail
 from utils import progress
+from utils.navigation import is_back_event
 from utils.touch import parse_touches
 
 logger = logging.getLogger('pack_select')
@@ -29,12 +30,24 @@ class PackSelectScreen:
         self._packs: list[dict] = []
         self._last_size = (0, 0)
         self._hovered = -1
+        self._reset_btn: pygame.Rect | None = None
+        self._dialog = None
 
     def update(self, events, dt, win_size) -> str | None:
         """Return selected pack path, or None."""
         self._ensure_fonts()
         if win_size != self._last_size:
             self._rebuild(win_size)
+
+        if self._dialog:
+            result = self._dialog.update(events, win_size)
+            if result == 'proceed':
+                progress.reset()
+                self._dialog = None
+                self._last_size = (0, 0)
+            elif result == 'cancel':
+                self._dialog = None
+            return None
 
         ww, wh = win_size
         mx, my = pygame.mouse.get_pos()
@@ -43,8 +56,16 @@ class PackSelectScreen:
         for ev in events:
             if ev.type == pygame.VIDEORESIZE:
                 self._rebuild(ev.size)
+            if is_back_event(ev):
+                return None
             for touch in parse_touches(ev, ww, wh):
                 if touch['type'] == 'down':
+                    if self._reset_btn and self._reset_btn.collidepoint(touch['pos']):
+                        from screens.dialogs import WarningDialog
+                        self._dialog = WarningDialog(
+                            'Сбросить прогресс во всех паках? Это действие нельзя отменить.'
+                        )
+                        return None
                     i = self._idx_at(touch['pos'])
                     if i >= 0:
                         return self._packs[i]['path']
@@ -54,28 +75,37 @@ class PackSelectScreen:
         surf.fill(_BG)
         ww = surf.get_width()
 
-        pygame.draw.rect(surf, _HDR, (0, 0, ww, 54))
+        pygame.draw.rect(surf, _HDR, (0, 0, ww, 62))
         t = self._fl.render('Select Pack', True, _WHITE)
-        surf.blit(t, t.get_rect(centerx=ww // 2, centery=27))
+        surf.blit(t, t.get_rect(midleft=(14, 31)))
+        if self._reset_btn:
+            mx, my = pygame.mouse.get_pos()
+            color = (50, 55, 88) if self._reset_btn.collidepoint(mx, my) else (32, 36, 60)
+            pygame.draw.rect(surf, color, self._reset_btn, border_radius=7)
+            t = self._fs.render('Сброс', True, _WHITE)
+            surf.blit(t, t.get_rect(center=self._reset_btn.center))
 
         if not self._packs:
             t = self._fm.render('No packs found. Run create_assets.py', True, (200, 80, 80))
             surf.blit(t, t.get_rect(centerx=ww // 2, centery=200))
-            return
-
-        for i, pack in enumerate(self._packs):
-            self._draw_card(surf, pack, i == self._hovered)
+        else:
+            for i, pack in enumerate(self._packs):
+                self._draw_card(surf, pack, i == self._hovered)
+        if self._dialog:
+            self._dialog.draw(surf)
 
     def _ensure_fonts(self):
         if self._fl is None:
-            self._fl = pygame.font.SysFont('arial', 22, bold=True)
-            self._fm = pygame.font.SysFont('arial', 16)
-            self._fs = pygame.font.SysFont('arial', 13)
+            self._fl = pygame.font.SysFont('arial', 34, bold=True)
+            self._fm = pygame.font.SysFont('arial', 28)
+            self._fs = pygame.font.SysFont('arial', 22)
 
     def _rebuild(self, win_size: tuple[int, int]):
         self._last_size = win_size
         self._packs = []
         self._ensure_fonts()
+        ww, wh = win_size
+        self._reset_btn = pygame.Rect(max(14, ww - 124), 11, 110, 40)
 
         if not os.path.exists(_PACKS_DIR):
             logger.warning(f'Packs dir not found: {_PACKS_DIR}')
@@ -88,11 +118,10 @@ class PackSelectScreen:
         if not names:
             return
 
-        ww, wh = win_size
         pad    = 12
         cols   = max(1, min(2, ww // 200))
         card_w = (ww - pad * (cols + 1)) // cols
-        card_h = card_w + 60
+        card_h = card_w + 62
 
         for idx, name in enumerate(names):
             pack_path = os.path.join(_PACKS_DIR, name)
@@ -113,7 +142,7 @@ class PackSelectScreen:
             col = idx % cols
             row = idx // cols
             x   = pad + col * (card_w + pad)
-            y   = 66  + row * (card_h + pad)
+            y   = 74  + row * (card_h + pad)
 
             total  = len(files)
             solved = progress.solved_count(name)

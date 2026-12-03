@@ -85,27 +85,32 @@ wsl --install -d Ubuntu
 ```bash
 sudo apt update
 sudo apt install -y git zip unzip openjdk-17-jdk python3 python3-venv \
-  build-essential autoconf libtool pkg-config zlib1g-dev libffi-dev libssl-dev
+  build-essential autoconf libtool cmake pkg-config rsync zlib1g-dev libffi-dev libssl-dev
 ```
 
-Скопируйте проект в файловую систему WSL (где находятся проектные фото):
-находясь в Ubuntu, выполните:
+Из корневой папки проекта запустите в PowerShell:
 
-```bash
-cp -r /mnt/c/AI_projects/mobile_puzzle ~/mobile_puzzle
-cd ~/mobile_puzzle
-python3 -m venv venv311
-source venv311/bin/activate
-pip install --upgrade pip
-pip install buildozer cython==0.29.36
-buildozer android debug
+```powershell
+.\build_android.ps1
 ```
 
-При первом запуске Buildozer скачает Android SDK/NDK и соберёт debug APK в
-`bin/`. Установите APK на телефон или передайте его через USB. При изменении
-кода, JSON или изображений снова выполните `buildozer android debug`.
-Ресурсы `assets/packs/*` включены в APK; изображения держите в своих папках
-локально. `build_variants.sh` для текущей структуры паков не нужен.
+Скрипт синхронизирует исходники и паки из Windows в `~/mobile_puzzle` в WSL,
+запускает Buildozer и копирует готовый APK в `bin/puzzlegame-1.0.apk`.
+Windows-репозиторий является источником истины: изменённые WSL-файлы исходников,
+конфигов и паков будут заменены, а отсутствующие в Windows — удалены. Кэш
+Buildozer, локальные P4A-рецепты, WSL-виртуальное окружение, `progress.json`
+и каталог APK сохраняются. При первом запуске скрипт создаёт WSL-виртуальное окружение и
+устанавливает Buildozer с Cython.
+При первом запуске Buildozer скачает Android SDK/NDK. После сборки установите
+APK на телефон или передайте его через USB.
+Ресурсы `assets/packs/*` включены в APK; локальные `venv` и `venv311`
+исключены из сборки, чтобы не вызывать долгую распаковку и нехватку памяти при
+первом запуске. Изображения держите в своих папках локально.
+`build_variants.sh` для текущей структуры паков не нужен.
+Для Android в `buildozer.spec` закреплены Python 3.10.20 и нативный рецепт
+Pygame, API 36 и NDK 28c (выравнивание нативных библиотек для устройств с
+16-КБ страницами). `pygame-ce` используется для Windows-десктопа, но не
+подходит для Android-сборки Buildozer.
 
 ## Медиафайлы
 

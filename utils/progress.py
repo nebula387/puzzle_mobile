@@ -36,3 +36,9 @@ def mark_solved(pack_name: str, total: int, image_index: int) -> int:
     _save(data)
     logger.info(f'{pack_name}: {new}/{total} solved')
     return new
+
+
+def reset() -> None:
+    """Clear saved progress for every pack."""
+    _save({})
+    logger.info('Progress reset')

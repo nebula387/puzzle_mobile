@@ -27,14 +27,36 @@ _ch.setFormatter(logging.Formatter('%(levelname)s %(name)s: %(message)s'))
 logging.getLogger().addHandler(_ch)
 logger = logging.getLogger('main')
 
+_IS_ANDROID = sys.platform == 'android' or os.path.exists('/system/bin/app_process')
+if _IS_ANDROID:
+    os.environ['SDL_ANDROID_TRAP_BACK_BUTTON'] = '1'
+
 # ------------------------------------------------------------------
 # pygame
 # ------------------------------------------------------------------
 import pygame
 
+if _IS_ANDROID:
+    import ctypes
+
+    _sdl = ctypes.CDLL('libSDL2.so')
+    _sdl.SDL_SetHintWithPriority.argtypes = [
+        ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int
+    ]
+    _sdl.SDL_SetHintWithPriority.restype = ctypes.c_int
+    _sdl.SDL_GetHint.argtypes = [ctypes.c_char_p]
+    _sdl.SDL_GetHint.restype = ctypes.c_char_p
+    _hint_name = b'SDL_ANDROID_TRAP_BACK_BUTTON'
+    _hint_set = _sdl.SDL_SetHintWithPriority(_hint_name, b'1', 2)
+    if not _hint_set and _sdl.SDL_GetHint(_hint_name) != b'1':
+        logger.error('Could not enable SDL Android Back handling')
+    else:
+        logger.info('Enabled SDL Android Back handling')
+
 from screens.pack_select import PackSelectScreen
 from screens.gallery     import GalleryScreen
 from screens.puzzle      import PuzzleScreen
+from utils.navigation    import is_back_event, normalize_android_back
 
 WIN_W, WIN_H = 420, 740   # desktop default — mimics a phone
 
@@ -60,9 +82,12 @@ def main():
     while True:
         dt     = clock.tick(60) / 1000.0
         events = pygame.event.get()
+        events = normalize_android_back(events, _IS_ANDROID)
 
         for ev in events:
             if ev.type == pygame.QUIT:
+                _shutdown()
+            if state == _ST_PACK and is_back_event(ev):
                 _shutdown()
 
         size = screen.get_size()

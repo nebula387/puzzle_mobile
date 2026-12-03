@@ -6,6 +6,7 @@ NumberDialog    — text message + number input + "Отмена" / "Соглас
                   Returns the below/above reward branch for the entered integer.
 """
 import pygame
+from utils.navigation import is_back_event
 
 _BG        = (22, 24, 38)
 _BORDER    = (78, 85, 132)
@@ -27,9 +28,9 @@ def _hl(color, amount=35):
 
 class _Base:
     def __init__(self, message: str = ''):
-        self._fl  = pygame.font.SysFont('arial', 20, bold=True)
-        self._fm  = pygame.font.SysFont('arial', 17)
-        self._fs  = pygame.font.SysFont('arial', 13)
+        self._fl  = pygame.font.SysFont('arial', 30, bold=True)
+        self._fm  = pygame.font.SysFont('arial', 25)
+        self._fs  = pygame.font.SysFont('arial', 20)
         self._msg = message or 'Подтвердите запуск последнего пазла.'
 
     def _overlay(self, surf):
@@ -52,7 +53,7 @@ class _Base:
 
     def _msg_lines(self, w: int) -> list[str]:
         """Wrap self._msg to fit width w (approx 9px per char at size 17)."""
-        char_w = 9
+        char_w = 12
         max_ch = max(1, (w - 20) // char_w)
         words  = self._msg.split()
         lines, cur = [], ''
@@ -83,6 +84,8 @@ class WarningDialog(_Base):
 
     def update(self, events, win_size) -> str | None:
         for ev in events:
+            if is_back_event(ev):
+                return 'cancel'
             if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                 if self._r_cancel and self._r_cancel.collidepoint(ev.pos):
                     return 'cancel'
@@ -104,13 +107,13 @@ class WarningDialog(_Base):
         mx, my = pygame.mouse.get_pos()
 
         lines = self._msg_lines(w)
-        self.H = 180 + len(lines) * 24
+        self.H = 180 + len(lines) * 32
         h = self.H
         bx, by = self._box(surf, w, h)
 
         for i, line in enumerate(lines):
             t = self._fm.render(line, True, _WHITE)
-            surf.blit(t, t.get_rect(centerx=bx + w // 2, top=by + 22 + i * 26))
+            surf.blit(t, t.get_rect(centerx=bx + w // 2, top=by + 18 + i * 32))
 
         bw, bh = 118, 42
         gap = 18
@@ -150,6 +153,9 @@ class NumberDialog(_Base):
 
     def update(self, events, win_size) -> str | None:
         for ev in events:
+            if is_back_event(ev):
+                pygame.key.stop_text_input()
+                return 'cancel'
             if ev.type == pygame.KEYDOWN:
                 if ev.key == pygame.K_BACKSPACE:
                     self._text  = self._text[:-1]
@@ -184,17 +190,17 @@ class NumberDialog(_Base):
         w, h = self.W, self.H
 
         lines = self._msg_lines(w)
-        h = 130 + len(lines) * 24 + 120
+        h = 130 + len(lines) * 32 + 120
         bx, by = self._box(surf, w, h)
         mx, my = pygame.mouse.get_pos()
 
         for i, line in enumerate(lines):
             t = self._fm.render(line, True, _WHITE)
-            surf.blit(t, t.get_rect(centerx=bx + w // 2, top=by + 18 + i * 26))
+            surf.blit(t, t.get_rect(centerx=bx + w // 2, top=by + 18 + i * 32))
 
         # Input field
         ix  = bx + 20
-        iy  = by + 28 + len(lines) * 26
+        iy  = by + 28 + len(lines) * 32
         iw, ih = w - 40, 46
         self._r_input = pygame.Rect(ix, iy, iw, ih)
         pygame.draw.rect(surf, _INPUT_BG,     self._r_input, border_radius=8)

@@ -21,6 +21,7 @@ import logging
 import pygame
 from utils.image_utils import make_thumbnail
 from utils import progress
+from utils.navigation import is_back_event
 from utils.touch import parse_touches
 
 logger = logging.getLogger('gallery')
@@ -134,6 +135,8 @@ class GalleryScreen:
         self._hovered = self._card_at((mx, my))
 
         for ev in events:
+            if is_back_event(ev):
+                return 'back'
             if ev.type == pygame.MOUSEWHEEL:
                 self._scroll = max(0, min(self._max_scroll,
                                          self._scroll - ev.y * 40))
@@ -180,9 +183,9 @@ class GalleryScreen:
 
     def _ensure_fonts(self):
         if self._fl is None:
-            self._fl = pygame.font.SysFont('arial', 22, bold=True)
-            self._fm = pygame.font.SysFont('arial', 15)
-            self._fs = pygame.font.SysFont('arial', 13)
+            self._fl = pygame.font.SysFont('arial', 34, bold=True)
+            self._fm = pygame.font.SysFont('arial', 26)
+            self._fs = pygame.font.SysFont('arial', 22)
 
     def _rebuild(self, win_size: tuple[int, int]):
         self._last_size  = win_size
@@ -247,7 +250,7 @@ class GalleryScreen:
             last = self._cards[-1]['rect']
             self._max_scroll = max(0, last.y + last.h + pad - (wh - 54))
 
-        self._back_btn = pygame.Rect(8, 10, 72, 34)
+        self._back_btn = pygame.Rect(8, 10, 86, 38)
 
     def _select(self, idx: int) -> tuple | None:
         card = self._cards[idx]
@@ -325,7 +328,7 @@ class GalleryScreen:
             ov = pygame.Surface((r.w, r.h), pygame.SRCALPHA)
             ov.fill((0, 0, 0, 130))
             surf.blit(ov, (r.x, ry))
-            t = pygame.font.SysFont('arial', 28, bold=True).render(
+            t = pygame.font.SysFont('arial', 32, bold=True).render(
                 'ПОВТОРИТЬ', True, _GREEN
             )
             surf.blit(t, t.get_rect(center=(r.x + r.w // 2, ry + r.h // 2 - 14)))
@@ -334,7 +337,7 @@ class GalleryScreen:
             ov = pygame.Surface(card['surf'].get_size(), pygame.SRCALPHA)
             ov.fill((8, 8, 16, 150))
             surf.blit(ov, (r.x + 4, ry + 4))
-            t = pygame.font.SysFont('arial', 18).render('[ЗАКРЫТО]', True, _GREY)
+            t = pygame.font.SysFont('arial', 24).render('[ЗАКРЫТО]', True, _GREY)
             surf.blit(t, t.get_rect(center=(r.x + r.w // 2, ry + r.h // 2 - 14)))
 
         if card['is_last'] and active:
