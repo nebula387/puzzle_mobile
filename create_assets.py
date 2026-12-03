@@ -109,8 +109,8 @@ def _diamonds(bg, colors, step=88, title=''):
 
 PACKS = {
     'city': {
-        'confirm_last'   : 'warning',
-        'confirm_message': '[позже заполню]',
+        'confirm_last'   : 'none',
+        'confirm_message': '',
         'images': [
             (1, lambda: _circles((10,14,22), [(200,220,255),(100,180,255),(80,200,230),(255,200,80)],  'city 1')),
             (2, lambda: _mosaic((20,20,30),  [(60,80,120),(80,100,150),(40,60,100),(100,120,160)],     title='city 2')),
@@ -119,8 +119,8 @@ PACKS = {
         ],
     },
     'europe': {
-        'confirm_last'   : 'warning',
-        'confirm_message': '[позже заполню]',
+        'confirm_last'   : 'none',
+        'confirm_message': '',
         'images': [
             (1, lambda: _circles((22,18,14), [(230,200,160),(200,160,100),(180,220,180),(230,180,100)], 'europe 1')),
             (2, lambda: _mosaic((25,20,15),  [(180,140,100),(200,160,120),(160,120,80),(220,180,140)],  title='europe 2')),
@@ -129,8 +129,8 @@ PACKS = {
         ],
     },
     'asia': {
-        'confirm_last'   : 'warning',
-        'confirm_message': '[позже заполню]',
+        'confirm_last'   : 'none',
+        'confirm_message': '',
         'images': [
             (1, lambda: _circles((18,10,14), [(255,100,80),(255,180,60),(80,200,200),(200,80,200)],    'asia 1')),
             (2, lambda: _mosaic((22,12,18),  [(180,60,80),(200,80,60),(80,160,180),(160,80,180)],      title='asia 2')),
@@ -138,9 +138,9 @@ PACKS = {
             (4, lambda: _diamonds((16,10,14),[(220,80,80),(80,200,220),(220,200,60),(160,80,220)],     title='asia 4')),
         ],
     },
-    'brasil': {
+    'Azura': {
         'confirm_last'   : 11,
-        'confirm_message': '[позже заполню]',
+        'confirm_message': 'На какую сумму вознаградите создателя?',
         'images': [
             (1, lambda: _circles((10,20,10), [(60,200,60),(255,220,0),(80,180,80),(200,255,80)],       'brasil 1')),
             (2, lambda: _mosaic((12,22,12),  [(40,160,40),(80,200,60),(60,180,80),(100,220,80)],       title='brasil 2')),

@@ -25,10 +25,13 @@ def solved_count(pack_name: str) -> int:
     return load().get(pack_name, 0)
 
 
-def mark_solved(pack_name: str, total: int) -> int:
-    """Advance pack progress by 1; returns new count."""
+def mark_solved(pack_name: str, total: int, image_index: int) -> int:
+    """Mark an image solved without advancing progress for replays."""
     data = load()
-    new  = min(data.get(pack_name, 0) + 1, total)
+    solved = data.get(pack_name, 0)
+    new = min(total, max(solved, image_index + 1))
+    if new == solved:
+        return solved
     data[pack_name] = new
     _save(data)
     logger.info(f'{pack_name}: {new}/{total} solved')

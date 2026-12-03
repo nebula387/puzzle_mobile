@@ -8,8 +8,13 @@ source.include_patterns = \
     main.py, \
     screens/*.py, \
     utils/*.py, \
-    assets/main/*.png, \
-    assets/main/*.jpg
+    assets/packs/*/*.png, \
+    assets/packs/*/*.jpg, \
+    assets/packs/*/*.jpeg, \
+    assets/packs/*/config.json, \
+    assets/packs/*/rewards/*.png, \
+    assets/packs/*/rewards/*.jpg, \
+    assets/packs/*/rewards/*.jpeg
 
 version        = 1.0
 requirements   = python3,pygame,pillow

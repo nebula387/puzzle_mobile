@@ -55,6 +55,7 @@ def main():
     gallery     = GalleryScreen()
     puzzle      = PuzzleScreen()
     state       = _ST_PACK
+    active_image_path = None
 
     while True:
         dt     = clock.tick(60) / 1000.0
@@ -81,6 +82,7 @@ def main():
                 state = _ST_PACK
             elif isinstance(result, tuple):
                 img_path, level, reward_branch = result
+                active_image_path = img_path
                 logger.info(
                     f'Gallery -> Puzzle: {img_path}  level={level} '
                     f'reward_branch={reward_branch}'
@@ -93,7 +95,7 @@ def main():
             result = puzzle.update(events, dt, size)
             if result == 'solved':
                 logger.info('Puzzle solved -> Gallery')
-                gallery.on_puzzle_solved()
+                gallery.on_puzzle_solved(active_image_path)
                 state = _ST_GALLERY
             elif result == 'back':
                 logger.info('Puzzle -> Gallery (back)')

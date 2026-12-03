@@ -48,24 +48,64 @@ assets/packs/<название-пака>/
 
 Число-порог не показывается игроку. Число, равное порогу или меньше него,
 выбирает `rewards/below.png`; число больше порога выбирает `rewards/above.png`.
-Поместите эти файлы в папку `rewards/` рядом с `config.json`. Награды не
+Для текущего пака Azura полный путь — `assets/packs/Azura/rewards/`.
+Наградные фото должны находиться в этой папке. Текст вопроса редактируется в
+`assets/packs/Azura/config.json`, в поле `confirm_message`; у другого пака путь
+будет `assets/packs/<название-пака>/config.json`. После изменения JSON на
+компьютере перезапустите игру; для Android пересоберите APK. Награды не
 показываются в предпросмотре — только после решения пазла. При повторном запуске
 последнего пазла вопрос и ввод числа появляются снова; чтобы увидеть награду
 повторно, нужно снова решить пазл.
+
+Любой пройденный пазл можно запустить повторно. Повторное решение не увеличивает
+счётчик прогресса.
 
 Чтобы запускать последний пазл без ввода числа, используйте:
 
 ```json
 {
-  "confirm_last": "warning",
-  "confirm_message": "Подтверждение перед последним пазлом."
+  "confirm_last": "none"
 }
 ```
 
-## Android
+Числовой вопрос с порогом включён только для пака Azura. Для остальных паков
+укажите `"confirm_last": "none"` или не добавляйте параметр.
 
-Сборка APK выполняется через Buildozer в Linux или WSL. Подробности и команды
-сборки описаны в [game.md](game.md).
+## Сборка APK для Android (Windows + WSL2)
+
+Buildozer запускается в Linux, не в обычном Windows Python. Если WSL2 ещё не
+установлен, откройте PowerShell от администратора и выполните:
+
+```powershell
+wsl --install -d Ubuntu
+```
+
+Перезапустите компьютер, откройте Ubuntu и установите зависимости:
+
+```bash
+sudo apt update
+sudo apt install -y git zip unzip openjdk-17-jdk python3 python3-venv \
+  build-essential autoconf libtool pkg-config zlib1g-dev libffi-dev libssl-dev
+```
+
+Скопируйте проект в файловую систему WSL (где находятся проектные фото):
+находясь в Ubuntu, выполните:
+
+```bash
+cp -r /mnt/c/AI_projects/mobile_puzzle ~/mobile_puzzle
+cd ~/mobile_puzzle
+python3 -m venv venv311
+source venv311/bin/activate
+pip install --upgrade pip
+pip install buildozer cython==0.29.36
+buildozer android debug
+```
+
+При первом запуске Buildozer скачает Android SDK/NDK и соберёт debug APK в
+`bin/`. Установите APK на телефон или передайте его через USB. При изменении
+кода, JSON или изображений снова выполните `buildozer android debug`.
+Ресурсы `assets/packs/*` включены в APK; изображения держите в своих папках
+локально. `build_variants.sh` для текущей структуры паков не нужен.
 
 ## Медиафайлы
 

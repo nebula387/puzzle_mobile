@@ -30,7 +30,7 @@ class _Base:
         self._fl  = pygame.font.SysFont('arial', 20, bold=True)
         self._fm  = pygame.font.SysFont('arial', 17)
         self._fs  = pygame.font.SysFont('arial', 13)
-        self._msg = message or '[позже заполню]'
+        self._msg = message or 'Подтвердите запуск последнего пазла.'
 
     def _overlay(self, surf):
         ov = pygame.Surface(surf.get_size(), pygame.SRCALPHA)

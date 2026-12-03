@@ -76,6 +76,7 @@ assets/packs/<name>/
 
 | `confirm_last` | Поведение перед последней картинкой |
 |----------------|-------------------------------------|
+| `"none"`       | Открыть последний пазл без предупреждения и вопроса |
 | `"warning"`    | Диалог с сообщением → кнопки **Отмена** / **Согласен** |
 | число          | Ввод числа; после решения пазла число `<=` порога показывает `rewards/below.png`, число `>` порога — `rewards/above.png` |
 
@@ -86,8 +87,13 @@ assets/packs/<name>/
 раз.
 
 > Текущие паки:
-> - `city`, `europe`, `asia` → `"warning"`
-> - `brasil` → порог `11`
+> - паки кроме Azura → `"none"`
+> - `Azura` → порог `11`
+
+Текст предупреждения редактируется в поле `confirm_message` файла
+`assets/packs/<название-пака>/config.json`. Например, для Azura это
+`assets/packs/Azura/config.json`. Изменения конфигурации включаются в APK при
+следующей сборке; Buildozer теперь упаковывает JSON конфиги вместе с изображениями.
 
 ---
 
@@ -104,8 +110,9 @@ assets/packs/<name>/
    }
    ```
 4. Для числовой награды задать числовой порог в `confirm_last` и положить
-   `below.png` и `above.png` в `assets/packs/<название>/rewards/`.
-   Если фото-награда отсутствует, после победы показывается исходное фото пазла.
+   `below.png` и `above.png` в папку наград пака. Для текущего пака Azura это
+   `assets/packs/Azura/rewards/`. Если фото-награда отсутствует, после победы
+   показывается исходное фото пазла.
 5. Запустить игру — пак появится в меню автоматически.
 
 Для совместимости `"number_sum"` также включает ввод числа; порог в этом случае
@@ -160,6 +167,8 @@ rows    = screen_h // tile_px
 
 Число = количество пройденных картинок. Следующая к открытию имеет этот индекс.
 Предыдущие помечены «ПРОЙДЕНО», последующие — «ЗАКРЫТО».
+Карточки уже пройденных пазлов можно нажимать, чтобы сыграть повторно; повторное
+решение не меняет счётчик прогресса.
 
 ---
 
@@ -178,38 +187,32 @@ rows    = screen_h // tile_px
 
 ## Сборка APK (Android)
 
-### Требования
+Buildozer работает в Linux или WSL2, не в обычном Windows Python. Если WSL2
+ещё не установлен, запустите в PowerShell от администратора:
 
-- Buildozer работает **только на Linux/WSL**.
-- Для сборки рекомендуется **Python 3.11** (лучшая совместимость с buildozer и Kivy-зависимостями).
+```powershell
+wsl --install -d Ubuntu
+```
 
-### Создание venv для Python 3.11
+Затем в терминале Ubuntu установите зависимости и соберите debug APK:
 
 ```bash
-# Проверить, что py311 доступен
-python3.11 --version
-
-# Создать окружение для сборки (отдельно от venv для разработки)
-python3.11 -m venv venv311
+sudo apt update
+sudo apt install -y git zip unzip openjdk-17-jdk python3 python3-venv \
+  build-essential autoconf libtool pkg-config zlib1g-dev libffi-dev libssl-dev
+cp -r /mnt/c/AI_projects/mobile_puzzle ~/mobile_puzzle
+cd ~/mobile_puzzle
+python3 -m venv venv311
 source venv311/bin/activate
+pip install --upgrade pip
 pip install buildozer cython==0.29.36
-
-# Запуск сборки
-bash build_variants.sh
+buildozer android debug
 ```
 
-### Вариант: один пак на APK
-
-```bash
-bash build_variants.sh city      # только city
-bash build_variants.sh           # все паки
-```
-
-Скрипт для каждого пака:
-1. Копирует `assets/packs/<pack>/` в рабочую папку
-2. Патчит `buildozer.spec` (version, package.name, title)
-3. Запускает `buildozer android debug`
-4. Сохраняет APK в `bin/puzzle_<pack>_v1.0.apk`
+APK появится в `bin/`. При первом запуске Buildozer скачает Android SDK/NDK.
+Перед запуском убедитесь, что локальная папка `assets/packs/` содержит нужные
+изображения и JSON: сами медиафайлы не хранятся в Git, но включаются в APK
+правилами `source.include_patterns` из `buildozer.spec`.
 
 ### Зависимости (requirements.txt)
 
@@ -219,7 +222,7 @@ Pillow>=9.0.0
 ```
 
 > **Важно:** `pygame-ce` (community edition) — единственный вариант с wheels
-> для Python 3.14 на Windows. Для сборки APK с Python 3.11 достаточно
+> для Python 3.14 на Windows. Для сборки APK в Ubuntu достаточно
 > обычного `pygame` или `pygame-ce`.
 
 ---

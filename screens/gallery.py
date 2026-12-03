@@ -49,11 +49,21 @@ def _level_of(filename: str) -> int:
 
 
 def _pack_config(pack_path: str) -> dict:
+    config_path = os.path.join(pack_path, 'config.json')
     try:
-        with open(os.path.join(pack_path, 'config.json'), encoding='utf-8') as f:
-            return json.load(f)
-    except Exception:
+        with open(config_path, encoding='utf-8') as f:
+            config = json.load(f)
+    except FileNotFoundError:
+        logger.warning(f'Pack config not found: {config_path}')
         return {}
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.error(f'Could not read pack config {config_path}: {exc}')
+        return {}
+    if not isinstance(config, dict):
+        logger.error(f'Pack config must contain a JSON object: {config_path}')
+        return {}
+    logger.info(f'Loaded pack config: {config_path}')
+    return config
 
 
 class GalleryScreen:
@@ -82,8 +92,19 @@ class GalleryScreen:
         self._last_size = (0, 0)
         logger.info(f'Gallery: {pack_path}')
 
-    def on_puzzle_solved(self):
-        progress.mark_solved(self._pack_name, len(self._images))
+    def on_puzzle_solved(self, image_path: str | None):
+        if image_path is None:
+            logger.error('Cannot update progress without the solved image path')
+            return
+        image_index = next(
+            (idx for idx, image in enumerate(self._images)
+             if image['path'] == image_path),
+            None,
+        )
+        if image_index is None:
+            logger.error(f'Solved image is not in the active pack: {image_path}')
+            return
+        progress.mark_solved(self._pack_name, len(self._images), image_index)
         self._last_size = (0, 0)   # force rebuild
 
     # ------------------------------------------------------------------
@@ -230,15 +251,19 @@ class GalleryScreen:
 
     def _select(self, idx: int) -> tuple | None:
         card = self._cards[idx]
-        if not card['unlocked'] or (card['is_solved'] and not card['is_last']):
+        if not card['unlocked']:
             return None
 
         if card['is_last']:
             cfg = _pack_config(self._pack_path)
+            confirm_last = cfg.get('confirm_last', 'none')
+            if confirm_last == 'none':
+                return (card['path'], card['level'], None)
+
             msg = cfg.get('confirm_message', '')
             self._pending_path  = card['path']
             self._pending_level = card['level']
-            if cfg.get('confirm_last') == 'number_sum':
+            if confirm_last == 'number_sum':
                 from screens.dialogs import NumberDialog
                 try:
                     threshold = int(cfg.get('number_threshold', 10))
@@ -246,17 +271,21 @@ class GalleryScreen:
                     logger.error('Invalid number_threshold; using 10')
                     threshold = 10
                 self._dialog = NumberDialog(message=msg, threshold=threshold)
+            elif confirm_last == 'warning':
+                from screens.dialogs import WarningDialog
+                self._dialog = WarningDialog(message=msg)
             else:
                 try:
-                    threshold = int(cfg.get('confirm_last'))
+                    threshold = int(confirm_last)
                 except (TypeError, ValueError):
-                    threshold = None
-                if threshold is not None:
-                    from screens.dialogs import NumberDialog
-                    self._dialog = NumberDialog(message=msg, threshold=threshold)
-                else:
-                    from screens.dialogs import WarningDialog
-                    self._dialog = WarningDialog(message=msg)
+                    logger.error(
+                        f'Invalid confirm_last value {confirm_last!r} '
+                        f'in {self._pack_path}; starting without confirmation'
+                    )
+                    self._pending_path = None
+                    return (card['path'], card['level'], None)
+                from screens.dialogs import NumberDialog
+                self._dialog = NumberDialog(message=msg, threshold=threshold)
             return None
         else:
             return (card['path'], card['level'], None)
@@ -276,7 +305,7 @@ class GalleryScreen:
         if ry + r.h < 54 or ry > surf.get_height():
             return
 
-        active = card['unlocked'] and (not card['is_solved'] or card['is_last'])
+        active = card['unlocked']
         bg = _CARD_HL if hovered and active else _CARD_BG
         pygame.draw.rect(surf, bg, (r.x, ry, r.w, r.h), border_radius=8)
 
@@ -296,8 +325,9 @@ class GalleryScreen:
             ov = pygame.Surface((r.w, r.h), pygame.SRCALPHA)
             ov.fill((0, 0, 0, 130))
             surf.blit(ov, (r.x, ry))
-            label = 'ПОВТОРИТЬ' if card['is_last'] else 'ПРОЙДЕНО'
-            t = pygame.font.SysFont('arial', 28, bold=True).render(label, True, _GREEN)
+            t = pygame.font.SysFont('arial', 28, bold=True).render(
+                'ПОВТОРИТЬ', True, _GREEN
+            )
             surf.blit(t, t.get_rect(center=(r.x + r.w // 2, ry + r.h // 2 - 14)))
 
         elif not card['unlocked']:

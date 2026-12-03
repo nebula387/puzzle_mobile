@@ -8,3 +8,6 @@ progress.json
 .buildozer/
 bin/
 *.apk
+assets/**/*.png
+assets/**/*.jpg
+assets/**/*.jpeg
